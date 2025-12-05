@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Location & Front Camera Tracker</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <style>
+    * {
+      box-sizing: border-box;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    body {
+      margin: 0;
+      padding: 16px;
+      background: #f5f5f7;
+      color: #111827;
+    }
+
+    .container {
+      max-width: 480px;
+      margin: 0 auto;
+      background: #ffffff;
+      border-radius: 16px;
+      padding: 16px;
+      box-shadow: 0 8px 20px rgba(0,0,0,0.06);
+    }
+
+    h1 {
+      font-size: 1.3rem;
+      margin-bottom: 4px;
+      text-align: center;
+    }
+
+    p.subtitle {
+      font-size: 0.85rem;
+      color: #6b7280;
+      text-align: center;
+      margin-top: 0;
+      margin-bottom: 16px;
+    }
+
+    label {
+      font-size: 0.85rem;
+      font-weight: 500;
+      display: block;
+      margin-bottom: 4px;
+      color: #374151;
+    }
+
+    textarea {
+      width: 100%;
+      min-height: 60px;
+      resize: vertical;
+      border-radius: 8px;
+      border: 1px solid #d1d5db;
+      padding: 8px;
+      font-size: 0.9rem;
+      outline: none;
+    }
+
+    textarea:focus {
+      border-color: #2563eb;
+      box-shadow: 0 0 0 1px #2563eb33;
+    }
+
+    .video-wrapper {
+      margin-top: 12px;
+      border-radius: 12px;
+      overflow: hidden;
+      background: #000;
+      position: relative;
+    }
+
+    video, canvas {
+      width: 100%;
+      display: block;
+    }
+
+    .info {
+      margin-top: 12px;
+      font-size: 0.8rem;
+      color: #4b5563;
+      line-height: 1.4;
+    }
+
+    .info span {
+      display: block;
+    }
+
+    .status {
+      margin-top: 8px;
+      font-size: 0.8rem;
+      color: #6b7280;
+    }
+
+    .btn-row {
+      margin-top: 12px;
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    button {
+      flex: 1;
+      border: none;
+      border-radius: 999px;
+      padding: 10px 12px;
+      font-size: 0.9rem;
+      font-weight: 500;
+      cursor: pointer;
+      background: #2563eb;
+      color: white;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+
+    button.secondary {
+      background: #e5e7eb;
+      color: #111827;
+    }
+
+    button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .captures {
+      margin-top: 16px;
+      border-top: 1px solid #e5e7eb;
+      padding-top: 12px;
+    }
+
+    .captures h2 {
+      font-size: 1rem;
+      margin: 0 0 8px;
+    }
+
+    .capture-item {
+      border-radius: 12px;
+      border: 1px solid #e5e7eb;
+      padding: 8px;
+      margin-bottom: 8px;
+      display: flex;
+      gap: 8px;
+      align-items: flex-start;
+      background: #f9fafb;
+    }
+
+    .capture-item img {
+      width: 80px;
+      height: 80px;
+      object-fit: cover;
+      border-radius: 8px;
+      flex-shrink: 0;
+    }
+
+    .capture-meta {
+      font-size: 0.78rem;
+      color: #4b5563;
+    }
+
+    .capture-meta div {
+      margin-bottom: 2px;
+    }
+
+    .small {
+      font-size: 0.75rem;
+      color: #9ca3af;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Location + Front Camera Tracker</h1>
+    <p class="subtitle">Enter any note, capture location & selfie snapshot together.</p>
+
+    <div>
+      <label for="note">Your note / details</label>
+      <textarea id="note" placeholder="Type anything here..."></textarea>
+    </div>
+
+    <div class="video-wrapper">
+      <video id="video" autoplay playsinline></video>
+      <canvas id="canvas" style="display:none;"></canvas>
+    </div>
+
+    <div class="info">
+      <span><strong>Latitude:</strong> <span id="lat">-</span></span>
+      <span><strong>Longitude:</strong> <span id="lng">-</span></span>
+      <span class="small">Location updates when you click “Capture Entry”.</span>
+    </div>
+
+    <div class="status" id="status">Initializing camera…</div>
+
+    <div class="btn-row">
+      <button id="startCameraBtn" class="secondary">Start Camera</button>
+      <button id="captureBtn" disabled>Capture Entry</button>
+    </div>
+
+    <div class="captures" id="capturesSection" style="display:none;">
+      <h2>Captured Entries</h2>
+      <div id="capturesList"></div>
+      <p class="small">All data is only in this browser tab (not sent to any server).</p>
+    </div>
+  </div>
+
+  <script>
+    const video = document.getElementById('video');
+    const canvas = document.getElementById('canvas');
+    const statusEl = document.getElementById('status');
+    const latEl = document.getElementById('lat');
+    const lngEl = document.getElementById('lng');
+    const noteEl = document.getElementById('note');
+    const captureBtn = document.getElementById('captureBtn');
+    const startCameraBtn = document.getElementById('startCameraBtn');
+    const capturesSection = document.getElementById('capturesSection');
+    const capturesList = document.getElementById('capturesList');
+
+    let stream = null;
+
+    // Start front camera
+    async function startCamera() {
+      try {
+        statusEl.textContent = 'Requesting camera access…';
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: 'user' }, // front camera
+          audio: false
+        });
+        video.srcObject = stream;
+        statusEl.textContent = 'Camera ready. You can capture now.';
+        captureBtn.disabled = false;
+        startCameraBtn.disabled = true;
+      } catch (err) {
+        console.error(err);
+        statusEl.textContent = 'Could not access camera: ' + err.message;
+      }
+    }
+
+    startCameraBtn.addEventListener('click', startCamera);
+
+    function getLocation() {
+      return new Promise((resolve, reject) => {
+        if (!navigator.geolocation) {
+          return reject(new Error('Geolocation not supported'));
+        }
+        navigator.geolocation.getCurrentPosition(
+          pos => resolve(pos.coords),
+          err => reject(err),
+          { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+        );
+      });
+    }
+
+    async function captureEntry() {
+      if (!stream) {
+        alert('Camera not started yet.');
+        return;
+      }
+
+      statusEl.textContent = 'Capturing location and image…';
+      captureBtn.disabled = true;
+
+      try {
+        // 1) Get location
+        const coords = await getLocation();
+        const { latitude, longitude } = coords;
+        latEl.textContent = latitude.toFixed(6);
+        lngEl.textContent = longitude.toFixed(6);
+
+        // 2) Capture image from video
+        const videoWidth = video.videoWidth || 640;
+        const videoHeight = video.videoHeight || 480;
+
+        canvas.width = videoWidth;
+        canvas.height = videoHeight;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(video, 0, 0, videoWidth, videoHeight);
+
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.9);
+
+        // 3) Collect note + timestamp
+        const note = noteEl.value.trim();
+        const timestamp = new Date().toLocaleString();
+
+        addCaptureToList({ note, latitude, longitude, dataUrl, timestamp });
+        statusEl.textContent = 'Captured successfully.';
+      } catch (err) {
+        console.error(err);
+        statusEl.textContent = 'Error capturing entry: ' + err.message;
+      } finally {
+        captureBtn.disabled = false;
+      }
+    }
+
+    function addCaptureToList({ note, latitude, longitude, dataUrl, timestamp }) {
+      capturesSection.style.display = 'block';
+
+      const item = document.createElement('div');
+      item.className = 'capture-item';
+
+      const img = document.createElement('img');
+      img.src = dataUrl;
+      img.alt = 'Captured image';
+
+      const meta = document.createElement('div');
+      meta.className = 'capture-meta';
+      meta.innerHTML = `
+        <div><strong>Time:</strong> ${timestamp}</div>
+        <div><strong>Note:</strong> ${note || '<span class="small">No note</span>'}</div>
+        <div><strong>Lat:</strong> ${latitude.toFixed(6)}</div>
+        <div><strong>Lng:</strong> ${longitude.toFixed(6)}</div>
+      `;
+
+      item.appendChild(img);
+      item.appendChild(meta);
+      capturesList.prepend(item);
+    }
+
+    captureBtn.addEventListener('click', captureEntry);
+
+    // Try to auto-start camera if permissions are already granted
+    if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+      // Don't auto-start on load for privacy; keep button.
+      statusEl.textContent = 'Tap “Start Camera” and allow camera permission.';
+    } else {
+      statusEl.textContent = 'Camera API not supported in this browser.';
+      startCameraBtn.disabled = true;
+      captureBtn.disabled = true;
+    }
+  </script>
+</body>
+</html>
